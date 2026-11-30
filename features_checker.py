@@ -22,8 +22,8 @@ for augmented_sequence_name in augmented_sequence_names:
     sequence_data = dataset["database"][augmented_sequence_name]
     
     # Load the feature
-    features = np.load(f"Z:/data/driver_monitoring/features_augmented/{augmented_sequence_name}/features.npz")
-    feature = features["feature"][0]
+    features = np.load(f"Z:/data/driver_monitoring/features_augmented/{augmented_sequence_name}/features.npz")["feature"][0]
+    features_indices = np.linspace(15, 1799, 893, dtype=int)
     
     # Load annotations
     blink_frames = np.zeros(1800, dtype=np.uint8)
@@ -45,10 +45,10 @@ for augmented_sequence_name in augmented_sequence_names:
             start_frame = int(annotation["segment"][0] / (1/30))  # Convert seconds to frames
             end_frame = int(annotation["segment"][1] / (1/30))  # Convert seconds to frames
             yawn_frames[start_frame:end_frame + 1] = 1
-        if annotation["label"] == "fixation":
-            start_frame = int(annotation["segment"][0] / (1/30))  # Convert seconds to frames
-            end_frame = int(annotation["segment"][1] / (1/30))  # Convert seconds to frames
-            gaze_fixations[start_frame:end_frame + 1] = 1
+        # if annotation["label"] == "fixation":
+        #     start_frame = int(annotation["segment"][0] / (1/30))  # Convert seconds to frames
+        #     end_frame = int(annotation["segment"][1] / (1/30))  # Convert seconds to frames
+        #     gaze_fixations[start_frame:end_frame + 1] = 1
         if annotation["label"] == "microsleep":
             start_frame = int(annotation["segment"][0] / (1/30))  # Convert seconds to frames
             end_frame = int(annotation["segment"][1] / (1/30))  # Convert seconds to frames
@@ -58,24 +58,21 @@ for augmented_sequence_name in augmented_sequence_names:
             end_frame = int(annotation["segment"][1] / (1/30))  # Convert seconds to frames
             head_nod_frames[start_frame:end_frame + 1] = 1
     
-    # Create 2 subplots: one for the feature and one for the blink events one on top of other
-    plt.figure(figsize=(15, 10))
-    plt.subplot(2, 1, 1)
-    plt.plot(feature)
-    plt.title(f"Feature for {augmented_sequence_name}")
-    plt.xlabel("Frame")
-    plt.ylabel("Feature Value")
+    # Create 2 subplots: one for the feature and one for the blink events one on top of other. Share the same x axis
+    figure, (feature_ax, events_ax) = plt.subplots(2, 1, figsize=(15, 10), sharex=True)
+    feature_ax.plot(features_indices, features)
+    feature_ax.set_title(f"Feature for {augmented_sequence_name}")
+    feature_ax.set_ylabel("Feature Value")
 
-    plt.subplot(2, 1, 2)
-    plt.plot(blink_frames, label="Blink")
-    plt.plot(fidgeting_frames, label="Fidgeting")
-    plt.plot(yawn_frames, label="Yawn")
-    plt.plot(gaze_fixations, label="Gaze Fixation")
-    plt.plot(microsleep_frames, label="Microsleep")
-    plt.plot(head_nod_frames, label="Head Nod")
-    plt.title("Blink Events")
-    plt.xlabel("Frame")
-    plt.ylabel("Blink")
-    plt.legend()
+    events_ax.plot(blink_frames, label="Blink")
+    events_ax.plot(fidgeting_frames, label="Fidgeting")
+    events_ax.plot(yawn_frames, label="Yawn")
+    events_ax.plot(gaze_fixations, label="Gaze Fixation")
+    events_ax.plot(microsleep_frames, label="Microsleep")
+    events_ax.plot(head_nod_frames, label="Head Nod")
+    events_ax.set_title("Blink Events")
+    events_ax.set_xlabel("Frame")
+    events_ax.set_ylabel("Blink")
+    events_ax.legend()
 
     plt.show()
