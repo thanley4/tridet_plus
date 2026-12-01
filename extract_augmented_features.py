@@ -1,4 +1,5 @@
 import os
+import platform
 import random
 import sys
 import time
@@ -24,8 +25,12 @@ if sys.platform == "win32":
     NAS_PATH = "Z:"
     BATCH_SIZE = 32
 elif sys.platform == "linux":
-    NAS_PATH = "/media/Z"
-    BATCH_SIZE = 8
+    if platform.freedesktop_os_release().get("PRETTY_NAME") == "Ubuntu 22.04.5 LTS":
+        NAS_PATH = "/nasdata1/t_hanley/"
+        BATCH_SIZE = 64
+    else:
+        NAS_PATH = "/media/Z"
+        BATCH_SIZE = 8
 else:
     print(f"Unsupported platform: {sys.platform}")
     exit()
