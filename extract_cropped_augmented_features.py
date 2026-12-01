@@ -142,9 +142,9 @@ for sequence in sequences:
             input_frames = flipped_frames
             
             # View the first cropped frame for verification
-            cv2.imshow("Cropped Frame", input_frames[0])
-            cv2.waitKey(0)
-            cv2.destroyAllWindows()
+            # cv2.imshow("Cropped Frame", input_frames[0])
+            # cv2.waitKey(0)
+            # cv2.destroyAllWindows()
             
             # Compute starting indices for sliding windows
             starting_indices = list(range(0, input_frames.shape[0] - WINDOW + 1, STRIDE))
