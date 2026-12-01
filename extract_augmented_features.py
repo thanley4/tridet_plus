@@ -1,3 +1,4 @@
+import argparse
 import os
 import platform
 import random
@@ -15,11 +16,24 @@ from transformers import AutoConfig, AutoModel, VideoMAEImageProcessor
 warnings.filterwarnings("ignore", category=FutureWarning, module="huggingface_hub")
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 
+# Choose CUDA device
+cuda_device = None
+for cuda_device in range(torch.cuda.device_count()):
+    free_bytes, total_bytes = torch.cuda.mem_get_info(cuda_device)
+    
+    if free_bytes / total_bytes > 0.9:
+        print(f"Using CUDA device: {cuda_device}")
+        break
+
+if cuda_device is None:
+    print("No CUDA device with more than 90% free memory found. Exiting...")
+    sys.exit(1)
+
 # Load the model and processor
 config = AutoConfig.from_pretrained("OpenGVLab/VideoMAEv2-giant", trust_remote_code=True)
 processor = VideoMAEImageProcessor.from_pretrained("OpenGVLab/VideoMAEv2-giant")
 model = AutoModel.from_pretrained('OpenGVLab/VideoMAEv2-giant', config=config, trust_remote_code=True)
-model = model.to("cuda").eval()
+model = model.to(cuda_device).eval()
 
 if sys.platform == "win32":
     NAS_PATH = "Z:"
@@ -103,7 +117,7 @@ for sequence in sequences:
             starting_indices = list(range(0, input_frames.shape[0] - WINDOW + 1, STRIDE))
             
             # Initialise the features tensor
-            features = torch.zeros((0, 1408), dtype=torch.float32, device="cuda")
+            features = torch.zeros((0, 1408), dtype=torch.float32, device=cuda_device)
             t_features = time.time_ns()
 
             # Process input_frames in batches
@@ -117,7 +131,7 @@ for sequence in sequences:
                 # Process the batch
                 inputs = processor(batch, return_tensors="pt")
                 pixel_values = inputs['pixel_values'].permute(0, 2, 1, 3, 4)
-                pixel_values = pixel_values.to("cuda")
+                pixel_values = pixel_values.to(cuda_device)
                 
                 with torch.no_grad():
                     outputs = model(pixel_values)
