@@ -5,13 +5,13 @@ Visual feature / ground-truth / TriDet prediction checker.
 Uses the numerically last epoch_XXX.pth.tar checkpoint only. No metrics are
 computed: this is purely for visual inspection.
 
-Run from the TriDet repo root, for example:
-    python features_checker_with_predictions.py configs/driving.yaml ckpt/driving_run
+Run from the TriDet repo root after setting the globals below:
+    python features_checker_with_predictions.py
 
-The existing dataset JSON and feature paths are intentionally kept hard-coded.
+Dataset, feature, config, checkpoint, split, and inference settings are kept as
+editable globals near the top of the file.
 """
 
-import argparse
 import glob
 import json
 import os
@@ -32,21 +32,28 @@ from libs.utils import fix_random_seed
 # -----------------------------------------------------------------------------
 # Existing checker paths/settings
 # -----------------------------------------------------------------------------
-DATASET_JSON = "C:/phd/tridet_plus/data/driving.json"
-FEATURE_ROOT = "Z:/data/driver_monitoring/features_augmented"
+DATASET_JSON = "tridet_plus/data/driving.json"
+FEATURE_ROOT = "/nasdata1/t_hanley/data/driver_monitoring/features_augmented_cropped"
+
+# Model / checkpoint settings
+CONFIG = "tridet_plus/configs/driving.yaml"
+CKPT_DIR = "tridet_plus/ckpt/driving_pretrain"
+SPLIT = "unseen"                 # "train", "test", or "unseen"
+USE_EMA = True                 # False uses raw state_dict weights
+SCORE_THRESHOLD = 0.30         # visual prediction confidence threshold
+PLOT_DIRNAME = "feature_plots"  # saved under CKPT_DIR/<PLOT_DIRNAME>/<SPLIT>/
+
+# Plot / video settings
 FPS = 30.0
 NUM_FRAMES = 1800
 FEATURE_INDICES = np.linspace(15, 1799, 893, dtype=int)
-
-# Visual filtering only; model-side test_cfg filtering/NMS has already happened.
-SCORE_THRESHOLD = 0.30
 
 # Keep the same classes/order as the annotation checker.
 DISPLAY_CLASSES = [
     "blink",
     "fidgeting",
     "yawn",
-    "fixation",
+    # "fixation",
     "microsleep",
     "head_nod",
 ]
@@ -82,7 +89,28 @@ def load_weights(model, ckpt_path, use_ema=True):
 
 
 def build_loader(cfg, split_key):
-    ds = make_dataset(cfg["dataset_name"], False, cfg[split_key], **cfg["dataset"])
+    # Use the same global paths for inference as for the visual checker.
+    # This avoids silently falling back to stale paths stored in the YAML config.
+    dataset_cfg = dict(cfg["dataset"])
+    dataset_cfg["feat_folder"] = FEATURE_ROOT
+    dataset_cfg["json_file"] = DATASET_JSON
+
+    if not os.path.isdir(dataset_cfg["feat_folder"]):
+        raise SystemExit(
+            f"Feature folder does not exist: {dataset_cfg['feat_folder']}"
+        )
+    if not os.path.isfile(dataset_cfg["json_file"]):
+        raise SystemExit(
+            f"Dataset JSON does not exist: {dataset_cfg['json_file']}"
+        )
+
+    print(
+        f"Loading dataset from {dataset_cfg['feat_folder']} "
+        f"and {dataset_cfg['json_file']}..."
+    )
+    ds = make_dataset(
+        cfg["dataset_name"], False, cfg[split_key], **dataset_cfg
+    )
     loader = make_data_loader(ds, False, None, 1, cfg["loader"]["num_workers"])
     return ds, loader
 
@@ -146,36 +174,48 @@ def collect_predictions(loader, model, label_names, score_threshold):
     return predictions
 
 
-def collect_all_split_predictions(cfg, model, score_threshold):
-    """
-    Search every configured split so the randomly selected plotted sequence can
-    be found regardless of whether it belongs to train/val/unseen.
-    """
-    split_keys = ("train_split", "val_split", "unseen_split")
-    all_predictions = {}
-    label_names = None
+SPLIT_KEYS = {
+    "train": "train_split",
+    "test": "val_split",
+    "unseen": "unseen_split",
+}
 
-    for split_key in split_keys:
-        if split_key not in cfg:
-            continue
 
-        ds, loader = build_loader(cfg, split_key)
-        if label_names is None:
-            label_names = reverse_label_map(ds)
-
-        split_predictions = collect_predictions(
-            loader, model, label_names, score_threshold
+def collect_split_predictions(cfg, model, split, score_threshold):
+    """Run inference only for the requested logical split."""
+    split_key = SPLIT_KEYS[split]
+    if split_key not in cfg:
+        raise SystemExit(
+            f"Requested split '{split}', but config has no '{split_key}' entry."
         )
 
-        # Video IDs should belong to only one split. If a config repeats a video,
-        # keeping the later copy is harmless for this visual checker.
-        all_predictions.update(split_predictions)
-        print(
-            f"Collected predictions for {len(split_predictions)} videos "
-            f"from {split_key}."
-        )
+    ds, loader = build_loader(cfg, split_key)
+    label_names = reverse_label_map(ds)
+    predictions = collect_predictions(loader, model, label_names, score_threshold)
+    print(
+        f"Collected predictions for {len(predictions)} videos from "
+        f"{split} ({split_key})."
+    )
+    return predictions
 
-    return all_predictions
+
+def sequence_in_split(sequence_data, cfg, split):
+    """
+    Decide whether a driving.json entry belongs to the requested split.
+
+    ActivityNet-style JSON stores the membership in ``subset``. The config split
+    entry may be a string (e.g. ``training``) or a list of subset names. If a
+    JSON entry has no subset field, keep it as a fallback; prediction lookup will
+    still determine whether the selected split produced model output for it.
+    """
+    subset = sequence_data.get("subset")
+    if subset is None:
+        return True
+
+    configured = cfg[SPLIT_KEYS[split]]
+    if isinstance(configured, str):
+        configured = [configured]
+    return str(subset) in {str(x) for x in configured}
 
 
 # -----------------------------------------------------------------------------
@@ -264,53 +304,57 @@ def get_video_predictions(all_predictions, augmented_sequence_name):
 # Main
 # -----------------------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(
-        description="Inspect features, GT annotations, and last-epoch TriDet predictions"
-    )
-    parser.add_argument("config", type=str, help="YAML config used for training")
-    parser.add_argument("ckpt_dir", type=str, help="folder containing epoch_*.pth.tar")
-    parser.add_argument(
-        "--no_ema",
-        action="store_true",
-        help="use raw state_dict instead of state_dict_ema when EMA is available",
-    )
-    parser.add_argument(
-        "--score_threshold",
-        type=float,
-        default=SCORE_THRESHOLD,
-        help=f"prediction confidence threshold (default: {SCORE_THRESHOLD})",
-    )
-    args = parser.parse_args()
+    if SPLIT not in SPLIT_KEYS:
+        raise SystemExit(
+            f"Invalid SPLIT={SPLIT!r}. Expected one of: {', '.join(SPLIT_KEYS)}"
+        )
 
-    cfg = load_config(args.config)
+    cfg = load_config(CONFIG)
 
     # Deterministic inference setup, matching the evaluation script.
     cudnn.benchmark = False
     cudnn.deterministic = True
     fix_random_seed(0, include_cuda=True)
 
-    checkpoint = find_last_checkpoint(args.ckpt_dir)
+    checkpoint = find_last_checkpoint(CKPT_DIR)
     print(f"Using last checkpoint: {checkpoint} (epoch {epoch_of(checkpoint)})")
 
     model = make_meta_arch(cfg["model_name"], **cfg["model"])
     model = nn.DataParallel(model, device_ids=cfg["devices"])
-    weight_key = load_weights(model, checkpoint, use_ema=not args.no_ema)
+    weight_key = load_weights(model, checkpoint, use_ema=USE_EMA)
     print(f"Loaded weights from '{weight_key}'.")
 
-    # Inference is performed once. Plotting below simply looks up each video's
-    # already-computed output, so advancing through figures does not re-run model.
-    all_predictions = collect_all_split_predictions(
-        cfg, model, args.score_threshold
+    # Inference is performed once for the requested split. Plotting below simply
+    # looks up each video's already-computed output.
+    all_predictions = collect_split_predictions(
+        cfg, model, SPLIT, SCORE_THRESHOLD
     )
-    print(f"Predictions available for {len(all_predictions)} unique videos.")
+    print(
+        f"Predictions available for {len(all_predictions)} unique videos "
+        f"in the {SPLIT} split."
+    )
 
     with open(DATASET_JSON, "r") as f:
         dataset = json.load(f)
 
     print(f"Loaded dataset with {len(dataset['database'])} sequences.")
 
-    augmented_sequence_names = list(dataset["database"].keys())
+    # The loader is the source of truth for split membership. collect_predictions()
+    # creates an entry for every video returned by that loader, even if no
+    # detections survive SCORE_THRESHOLD, so filtering by these IDs preserves
+    # zero-detection videos and avoids relying on JSON ``subset`` naming.
+    augmented_sequence_names = [
+        name
+        for name in dataset["database"]
+        if get_video_predictions(all_predictions, name) is not None
+    ]
+
     augmented_sequence_names = np.random.permutation(augmented_sequence_names)
+    print(f"Showing {len(augmented_sequence_names)} sequences from split: {SPLIT}")
+
+    plot_dir = os.path.join(CKPT_DIR, PLOT_DIRNAME, SPLIT)
+    os.makedirs(plot_dir, exist_ok=True)
+    print(f"Saving plots to {plot_dir}")
 
     for augmented_sequence_name in augmented_sequence_names:
         sequence_data = dataset["database"][augmented_sequence_name]
@@ -343,7 +387,9 @@ def main():
         )
 
         feature_ax.plot(FEATURE_INDICES, features)
-        feature_ax.set_title(f"Feature for {augmented_sequence_name}")
+        feature_ax.set_title(
+            f"Feature for {augmented_sequence_name} [{SPLIT} split]"
+        )
         feature_ax.set_ylabel("Feature Value")
         feature_ax.grid(alpha=0.2)
 
@@ -352,14 +398,19 @@ def main():
             pred_ax,
             pred_tracks,
             f"Model predictions - epoch {epoch_of(checkpoint)} "
-            f"(score >= {args.score_threshold:g})",
+            f"(score >= {SCORE_THRESHOLD:g})",
         )
 
         pred_ax.set_xlabel("Frame")
         pred_ax.set_xlim(0, NUM_FRAMES - 1)
 
         figure.tight_layout()
-        plt.show()
+
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", augmented_sequence_name)
+        plot_path = os.path.join(plot_dir, f"{safe_name}.png")
+        figure.savefig(plot_path, dpi=150, bbox_inches="tight")
+        plt.close(figure)
+        print(f"Saved {plot_path}")
 
 
 if __name__ == "__main__":

@@ -247,6 +247,34 @@ def make_plots(results, tious, out_dir, classes=None):
         fig.supxlabel("epoch"); fig.supylabel("mAP averaged over tIoU (%)")
         fig.tight_layout(); fig.savefig(os.path.join(out_dir, "mAP_per_class.png"), dpi=150); plt.close(fig)
 
+    # 5. per-class, per-tIoU mAP: one figure per class, one panel per tIoU threshold
+    has_tiou_ap = classes and any(
+        "ap_per_class_tiou" in results[e].get(s, {}) for e in results for s in splits)
+    if has_tiou_ap:
+        cls_dir = os.path.join(out_dir, "per_class_tiou")
+        os.makedirs(cls_dir, exist_ok=True)
+        nt = len(tious)
+        tcols = min(nt, 4); trows = int(np.ceil(nt / tcols))
+        for ci, name in enumerate(classes):
+            fig, axes = plt.subplots(trows, tcols, figsize=(4.2 * tcols, 3.4 * trows), squeeze=False)
+            for ti, t in enumerate(tious):
+                ax = axes[ti // tcols][ti % tcols]
+                for s in splits:
+                    eps = sorted(int(e) for e in results if "ap_per_class_tiou" in results[e].get(s, {}))
+                    ys = [results[str(e)][s]["ap_per_class_tiou"][ti][ci] for e in eps]
+                    ax.plot(eps, ys, label=s)
+                ax.set_title(f"tIoU {t:g}"); ax.set_ylim(0, 100); ax.grid(alpha=.3)
+                if ti == 0:
+                    ax.legend()
+            for j in range(nt, trows * tcols):
+                axes[j // tcols][j % tcols].axis("off")
+            fig.suptitle(f"mAP per tIoU: {name}")
+            fig.supxlabel("epoch"); fig.supylabel("AP (%)")
+            fig.tight_layout()
+            safe = re.sub(r"[^\w.-]+", "_", name)
+            fig.savefig(os.path.join(cls_dir, f"mAP_per_tiou_{safe}.png"), dpi=150)
+            plt.close(fig)
+
     # 3. classification accuracy
     plt.figure(figsize=(8, 5))
     for s in splits:
