@@ -25,7 +25,7 @@ def find_events(array):
     return events
 
 
-FEATURES_PATH = "Z:/data/driver_monitoring/features_augmented"
+FEATURES_PATH = "Z:/data/driver_monitoring/features_augmented_cropped"
 DATASET_PATH = "Z:/data/driver_monitoring/raw"
 JSON_PATH = "tridet_plus/data/driving.json"
 FPS = 30
