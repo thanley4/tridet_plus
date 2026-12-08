@@ -105,36 +105,36 @@ for i, sequence_features in enumerate(feature_sequences):
             "label_id": 2
         })
     
-    # Store the gaze fixation events in the dataset dictionary
-    gaze_fixations = np.load(os.path.join(DATASET_PATH, sequence, "gaze_fixations.npz"))[key]
-    fixation_events = find_events(gaze_fixations)
-    for start, end in fixation_events:
-        dataset["database"][sequence_features]["annotations"].append({
-            "label": "fixation",
-            "segment": [start / FPS, end / FPS],
-            "label_id": 3
-        })
+    # # Store the gaze fixation events in the dataset dictionary
+    # gaze_fixations = np.load(os.path.join(DATASET_PATH, sequence, "gaze_fixations.npz"))[key]
+    # fixation_events = find_events(gaze_fixations)
+    # for start, end in fixation_events:
+    #     dataset["database"][sequence_features]["annotations"].append({
+    #         "label": "fixation",
+    #         "segment": [start / FPS, end / FPS],
+    #         "label_id": 3
+    #     })
     
-    # Store the microsleep events in the dataset dictionary
-    microsleeps = np.load(os.path.join(DATASET_PATH, sequence, "microsleeps.npz"))[key]
-    microsleep_events = find_events(microsleeps)
-    for start, end in microsleep_events:
-        dataset["database"][sequence_features]["annotations"].append({
-            "label": "microsleep",
-            "segment": [start / FPS, end / FPS],
-            "label_id": 4
-        })
+    # # Store the microsleep events in the dataset dictionary
+    # microsleeps = np.load(os.path.join(DATASET_PATH, sequence, "microsleeps.npz"))[key]
+    # microsleep_events = find_events(microsleeps)
+    # for start, end in microsleep_events:
+    #     dataset["database"][sequence_features]["annotations"].append({
+    #         "label": "microsleep",
+    #         "segment": [start / FPS, end / FPS],
+    #         "label_id": 4
+    #     })
     
-    # Store the head nod events in the dataset dictionary
-    head_nods = np.load(os.path.join(DATASET_PATH, sequence, "head_nods.npz"))[key]
-    head_nod_events = find_events(head_nods)
-    for start, end in head_nod_events:
-        dataset["database"][sequence_features]["annotations"].append({
-            "label": "head_nod",
-            "segment": [start / FPS, end / FPS],
-            "label_id": 5
-        })
+    # # Store the head nod events in the dataset dictionary
+    # head_nods = np.load(os.path.join(DATASET_PATH, sequence, "head_nods.npz"))[key]
+    # head_nod_events = find_events(head_nods)
+    # for start, end in head_nod_events:
+    #     dataset["database"][sequence_features]["annotations"].append({
+    #         "label": "head_nod",
+    #         "segment": [start / FPS, end / FPS],
+    #         "label_id": 5
+    #     })
     
 # Save the dataset as a JSON file
 with open(JSON_PATH, "w") as f:
-    json.dump(dataset, f)
+    json.dump(dataset, f, indent=4)
