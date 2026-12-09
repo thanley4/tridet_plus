@@ -22,7 +22,7 @@ for augmented_sequence_name in augmented_sequence_names:
     sequence_data = dataset["database"][augmented_sequence_name]
     
     # Load the feature
-    features = np.load(f"Z:/data/driver_monitoring/features_augmented/{augmented_sequence_name}/features.npz")["feature"][0]
+    features = np.load(f"Z:/data/driver_monitoring/features_augmented_cropped/{augmented_sequence_name}/features.npz")["feature"][0]
     features_indices = np.linspace(15, 1799, 893, dtype=int)
     
     # Load annotations

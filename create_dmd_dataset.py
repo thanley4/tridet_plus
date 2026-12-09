@@ -9,6 +9,10 @@ DATASET_PATH = "Z:/data/dmd/raw/drowsiness"
 JSON_PATH = "C:/phd/tridet_plus/data/dmd.json"
 FPS = 30
 
+TRAIN_SUBJECTS = [1, 5, 6, 7, 9, 10, 13, 14, 23]
+TEST_SUBJECTS = [29, 33, 36]
+UNSEEN_SUBJECTS = [37]
+
 
 def load_dmd_drowsiness_annotations(dataset, subject, annotations_path):
     
@@ -19,30 +23,40 @@ def load_dmd_drowsiness_annotations(dataset, subject, annotations_path):
 
     # Add subject information to the dataset
     dataset["database"][subject] = {}
-    dataset["database"][subject]["subset"] = "Real"
+    # dataset["database"][subject]["subset"] = "Real"
+    if int(subject) in TRAIN_SUBJECTS:
+        dataset["database"][subject]["subset"] = "Train"
+    elif int(subject) in TEST_SUBJECTS:
+        dataset["database"][subject]["subset"] = "Test"
+    elif int(subject) in UNSEEN_SUBJECTS:
+        dataset["database"][subject]["subset"] = "Unseen"
     dataset["database"][subject]["fps"] = FPS
     dataset["database"][subject]["duration"] = (openlabel.get("objects", {})["0"]["frame_intervals"][0]["frame_end"] + 1) / FPS
     dataset["database"][subject]["annotations"] = []
+
+    blinks = 0
+    yawns = 0
+    fidgetings = 0
 
     # Iterate through the actions
     actions = openlabel.get("actions", {})
     for action_id, action in actions.items():
         
         # Skip irrelevant actions
-        if int(action_id) not in [4, 5, 6]:
+        if action['type'] not in ["blinks/blinking", "yawning/Yawning without hand", "yawning/Yawning with hand"]:
             continue
         
         # Assign labels and label_ids
-        if int(action_id) == 4:
+        if action['type'] == "blinks/blinking":
             label = "blink"
             label_id = 0
-        elif int(action_id) == 5:
+        elif action['type'] == "yawning/Yawning without hand":
             label = "yawn"  
             label_id = 1
-        elif int(action_id) == 6:
+        elif action['type'] == "yawning/Yawning with hand":
             label = "fidgeting"
             label_id = 2
-        
+
         # Extract intervals for the actions
         intervals = action.get("frame_intervals", [])
         
@@ -50,21 +64,30 @@ def load_dmd_drowsiness_annotations(dataset, subject, annotations_path):
         for interval in intervals:
             start = interval["frame_start"]
             end = interval["frame_end"]
+            
+            if action['type'] == "blinks/blinking":
+                blinks += 1
+            if action['type'] == "yawning/Yawning without hand":
+                yawns += 1
+            if action['type'] == "yawning/Yawning with hand":
+                fidgetings += 1
 
             dataset["database"][subject]["annotations"].append({
                 "label": label,
-                "segment": [start, end],
+                "segment": [start / FPS, end / FPS],
                 "label_id": label_id
             })
             
             # Add yawn and fidgeting for yawning with hand covering mouth
-            if int(action_id) == 6:
+            if action['type'] == "yawning/Yawning with hand":
                 dataset["database"][subject]["annotations"].append({
                     "label": "yawn",
-                    "segment": [start, end],
+                    "segment": [start / FPS, end / FPS],
                     "label_id": 1
                 })
+                yawns += 1
                 
+    print(f"Subject: {subject}, Blinks: {blinks}, Yawns: {yawns}, Fidgetings: {fidgetings}")
     return dataset
 
 
