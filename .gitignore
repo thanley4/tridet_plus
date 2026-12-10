@@ -7,4 +7,7 @@ libs/modeling/__pycache__/
 libs/utils/build/*
 
 data/driving.json
+data/dmd.json
+
 configs/driving.yaml
+configs/dmd.yaml
