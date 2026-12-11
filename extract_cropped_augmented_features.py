@@ -50,14 +50,14 @@ else:
 
 # Set parameters
 SOURCE_PATH = os.path.join(NAS_PATH, "data/driver_monitoring/raw")
-DESTINATION_PATH = os.path.join(NAS_PATH, "data/driver_monitoring/features_augmented_cropped")
+DESTINATION_PATH = os.path.join(NAS_PATH, "data/driver_monitoring/cropped_features")
 TARGET_MODALITY = "RGB"
 ORIGINAL_DIMENSIONS = (512, 512)
 TARGET_DIMENSIONS = (224, 224)
 WINDOW = 16
 STRIDE = 2
-N_RANDOM_CROPS = 1
-HEAD_CROP_SCALE = 1.5
+N_RANDOM_CROPS = 2
+HEAD_CROP_SCALE = 1.25
 
 # Iterate through sequences
 sequences = os.listdir(SOURCE_PATH)
@@ -73,14 +73,14 @@ for sequence in sequences:
     # Seed for reproducibility
     random.seed(sequence)
     
+    # Load the landmarks for the sequence
+    landmarks = np.load(os.path.join(SOURCE_PATH, sequence, "landmarks.npz"))["driver"]
+    
     # Flip the frames
     for flip in range(2):
         
         # 4x staggered windows with random crops
         for crop in range(N_RANDOM_CROPS):
-            
-            # Load the landmarks for the sequence
-            landmarks = np.load(os.path.join(SOURCE_PATH, sequence, "landmarks.npz"))["driver"]
         
             # Extract relevant landmarks
             right_ear_tip_x = landmarks[:, 0, 0]
@@ -110,33 +110,37 @@ for sequence in sequences:
             w = int(HEAD_CROP_SCALE * w)
             h = int(HEAD_CROP_SCALE * h)
             
-            # Calculate starting indices for cropping
-            y_start = 0
-            x_start = 0
+            # Calculate random starting points for cropping
+            x_start = random.randint(0, x)
+            y_start = random.randint(0, y)
+            w_final = random.randint(w + (x - x_start), ORIGINAL_DIMENSIONS[0] - min(x_start, y_start))
+            h_final = w_final
             
             # Create output paths
-            torch_features_path = os.path.join(DESTINATION_PATH, f"{sequence}-{flip}-{x_start}-{y_start}", "features.pt")
-            numpy_features_path = os.path.join(DESTINATION_PATH, f"{sequence}-{flip}-{x_start}-{y_start}", "features.npz")
+            torch_features_path = os.path.join(DESTINATION_PATH, f"{sequence}-{flip}-{x_start}-{y_start}-{w_final}-{h_final}", "features.pt")
+            numpy_features_path = os.path.join(DESTINATION_PATH, f"{sequence}-{flip}-{x_start}-{y_start}-{w_final}-{h_final}", "features.npz")
             
             # Skip existing features
             if os.path.exists(torch_features_path) and os.path.exists(numpy_features_path):
-                print(f"Features already exist for sequence: {sequence}-{flip}-{x_start}-{y_start}. Skipping...")
+                print(f"Features already exist for sequence: {sequence}-{flip}-{x_start}-{y_start}-{w_final}-{h_final}. Skipping...")
                 continue
             
             # Load the frames if not already loaded
             if frames is None:
                 frames = np.load(os.path.join(SOURCE_PATH, sequence, "RGB.npy"))
-                cropped_frames = frames[:, y:y + h, x:x + w, :]
-                frames = np.zeros((1800, 224, 224, 3), dtype=np.uint8)
                 
-                # Resize the frames
-                for i in range(1800):
-                    frames[i] = cv2.resize(cropped_frames[i], (224, 224))
+            # Crop the frames
+            cropped_frames = frames[:, y_start:y_start + h_final, x_start:x_start + w_final, :]
+            resized_frames = np.zeros((len(cropped_frames), 224, 224, 3), dtype=np.uint8)
+            
+            # Resize the frames
+            for i in range(len(cropped_frames)):
+                resized_frames[i] = cv2.resize(cropped_frames[i], (224, 224))
             
             # Flip the frames
-            flipped_frames = frames.copy()
+            flipped_frames = resized_frames.copy()
             if flip:
-                flipped_frames = np.flip(frames, axis=2)
+                flipped_frames = np.flip(resized_frames, axis=2)
                 
             # Crop the frames
             input_frames = flipped_frames
@@ -178,7 +182,7 @@ for sequence in sequences:
             features = features.unsqueeze(0)
             
             # Save the features
-            os.makedirs(os.path.join(DESTINATION_PATH, f"{sequence}-{flip}-{x_start}-{y_start}"), exist_ok=True)
+            os.makedirs(os.path.join(DESTINATION_PATH, f"{sequence}-{flip}-{x_start}-{y_start}-{w_final}-{h_final}"), exist_ok=True)
             torch.save(features, torch_features_path)
             np.savez(numpy_features_path, feature=features.cpu().numpy())
                 
