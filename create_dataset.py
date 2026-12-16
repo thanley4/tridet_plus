@@ -1,7 +1,8 @@
 import json
 import os
+import platform
+import sys
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 
@@ -25,14 +26,24 @@ def find_events(array):
     return events
 
 
-FEATURES_PATH = "Z:/data/driver_monitoring/features_augmented_cropped"
-DATASET_PATH = "Z:/data/driver_monitoring/raw"
+# Set paths
+if sys.platform == "win32":
+    NAS_PATH = "Z:/"
+elif sys.platform == "linux":
+    if platform.freedesktop_os_release().get("PRETTY_NAME") == "Ubuntu 22.04.5 LTS":
+        NAS_PATH = "/nasdata1/t_hanley/"
+    else:
+        NAS_PATH = "/media/Z/"
+else:
+    print(f"Unsupported platform: {sys.platform}")
+    exit()
+
+FEATURES_PATH = f"{NAS_PATH}/data/driver_monitoring/cropped_features"
+DATASET_PATH = f"{NAS_PATH}/data/driver_monitoring/raw"
 JSON_PATH = "tridet_plus/data/driving.json"
 FPS = 30
-# TRAIN_ASSETS = ["bridget", "grace", "james", "john", "liam", "mary", "olivia", "patrick"]
-# TEST_ASSETS = []
-TRAIN_ASSETS = ["bridget", "grace", "james", "john", "liam", "mary"]
-TEST_ASSETS = ["olivia", "patrick"]
+TRAIN_ASSETS = ["rian", "noah", "james", "oisin", "fionn", "liam", "tadhg", "cillian","luca", "paidi", "charlie", "daniel", "finn", "conor", "thomas", "lily", "eabha", "fiadh", "sadie", "emily", "sophie", "olivia", "croia", "eala", "mia", "isla", "ellie", "lucy", "ella", "saoirse"]
+TEST_ASSETS = ["jack", "leo", "oliver", "grace", "amelia", "sophia"]
 
 
 feature_sequences = os.listdir(FEATURES_PATH)
@@ -44,16 +55,17 @@ dataset = {
     "database": {}
 }
 
+train_count, test_count, unseen_count = 0, 0, 0
+
 # Iterate through each sequence and process the events
 for i, sequence_features in enumerate(feature_sequences):
-    
-    if i > 250:
-        break
 
-    y_start = int(sequence_features.split("-")[-1])
-    x_start = int(sequence_features.split("-")[-2])
-    flip = int(sequence_features.split("-")[-3])
-    sequence = sequence_features.split(f"-{flip}-{x_start}-{y_start}")[0]
+    h_final = int(sequence_features.split("-")[-1])
+    w_final = int(sequence_features.split("-")[-2])
+    y_start = int(sequence_features.split("-")[-3])
+    x_start = int(sequence_features.split("-")[-4])
+    flip = int(sequence_features.split("-")[-5])
+    sequence = sequence_features.split(f"-{flip}-{x_start}-{y_start}-{w_final}-{h_final}")[0]
 
     print(f"Processing sequence: {sequence}")
     blinks = np.load(os.path.join(DATASET_PATH, sequence, "blinks.npz"))
@@ -63,12 +75,15 @@ for i, sequence_features in enumerate(feature_sequences):
     # Initialize the sequence entry in the dataset dictionary
     dataset["database"][sequence_features] = {}
     
-    if asset in TRAIN_ASSETS and i < 200:
+    if asset in TRAIN_ASSETS and i < 700:
         dataset["database"][sequence_features]["subset"] = "Train"
-    elif asset in TEST_ASSETS and i < 200:
+        train_count += 1
+    elif asset in TEST_ASSETS and i < 700:
         dataset["database"][sequence_features]["subset"] = "Test"
+        test_count += 1
     else:
         dataset["database"][sequence_features]["subset"] = "Unseen"
+        unseen_count += 1
         
     dataset["database"][sequence_features]["fps"] = FPS 
     dataset["database"][sequence_features]["duration"] = int(blinks[key].shape[0] / FPS)
@@ -138,3 +153,5 @@ for i, sequence_features in enumerate(feature_sequences):
 # Save the dataset as a JSON file
 with open(JSON_PATH, "w") as f:
     json.dump(dataset, f, indent=4)
+    
+print(f"\nDataset creation complete. Train: {train_count} ({train_count / (train_count + test_count + unseen_count) * 100:.2f}%), Test: {test_count} ({test_count / (train_count + test_count + unseen_count) * 100:.2f}%), Unseen: {unseen_count} ({unseen_count / (train_count + test_count + unseen_count) * 100:.2f}%)")
