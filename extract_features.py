@@ -1,3 +1,4 @@
+import argparse
 import os
 import platform
 import random
@@ -15,6 +16,42 @@ from transformers import AutoConfig, AutoModel, VideoMAEImageProcessor
 warnings.filterwarnings("ignore", category=FutureWarning, module="huggingface_hub")
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
 
+if sys.platform == "win32":
+    NAS_PATH = "Z:"
+    BATCH_SIZE = 32
+elif sys.platform == "linux":
+    if platform.freedesktop_os_release().get("PRETTY_NAME") == "Ubuntu 22.04.5 LTS":
+        NAS_PATH = "/nasdata1/t_hanley/"
+        BATCH_SIZE = 64
+    else:
+        NAS_PATH = "/media/Z"
+        BATCH_SIZE = 8
+else:
+    print(f"Unsupported platform: {sys.platform}")
+    exit()
+
+# Parse command line arguments
+parser = argparse.ArgumentParser()
+parser.add_argument("--stride", help="Stride", default=2)
+parser.add_argument("--window", help="Window size", default=16)
+args = parser.parse_args()
+
+# Set parameters
+SOURCE_PATH = os.path.join(NAS_PATH, "data/driver_monitoring/raw")
+DESTINATION_PATH = os.path.join(NAS_PATH, f"data/driver_monitoring/features_{args.window}_{args.stride}")
+os.makedirs(DESTINATION_PATH, exist_ok=True)
+TARGET_MODALITY = "RGB"
+ORIGINAL_DIMENSIONS = (512, 512)
+TARGET_DIMENSIONS = (224, 224)
+WINDOW = int(args.window)
+STRIDE = int(args.stride)
+N_RANDOM_CROPS = 2
+HEAD_CROP_SCALE = 1.25
+
+if WINDOW == 4:
+    BATCH_SIZE = 512
+
+
 # Choose CUDA device
 cuda_device = None
 for cuda_device in range(torch.cuda.device_count()):
@@ -30,34 +67,10 @@ if cuda_device is None:
 
 # Load the model and processor
 config = AutoConfig.from_pretrained("OpenGVLab/VideoMAEv2-giant", trust_remote_code=True)
+config.model_config["num_frames"] = WINDOW
 processor = VideoMAEImageProcessor.from_pretrained("OpenGVLab/VideoMAEv2-giant")
 model = AutoModel.from_pretrained('OpenGVLab/VideoMAEv2-giant', config=config, trust_remote_code=True)
 model = model.to(cuda_device).eval()
-
-if sys.platform == "win32":
-    NAS_PATH = "Z:"
-    BATCH_SIZE = 32
-elif sys.platform == "linux":
-    if platform.freedesktop_os_release().get("PRETTY_NAME") == "Ubuntu 22.04.5 LTS":
-        NAS_PATH = "/nasdata1/t_hanley/"
-        BATCH_SIZE = 64
-    else:
-        NAS_PATH = "/media/Z"
-        BATCH_SIZE = 8
-else:
-    print(f"Unsupported platform: {sys.platform}")
-    exit()
-
-# Set parameters
-SOURCE_PATH = os.path.join(NAS_PATH, "data/driver_monitoring/raw")
-DESTINATION_PATH = os.path.join(NAS_PATH, "data/driver_monitoring/cropped_features")
-TARGET_MODALITY = "RGB"
-ORIGINAL_DIMENSIONS = (512, 512)
-TARGET_DIMENSIONS = (224, 224)
-WINDOW = 16
-STRIDE = 2
-N_RANDOM_CROPS = 2
-HEAD_CROP_SCALE = 1.25
 
 # Iterate through sequences
 sequences = os.listdir(SOURCE_PATH)
