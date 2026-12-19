@@ -9,9 +9,11 @@ DATASET_PATH = "Z:/data/dmd/raw/drowsiness"
 JSON_PATH = "C:/phd/tridet_plus/data/dmd.json"
 FPS = 30
 
-TRAIN_SUBJECTS = [1, 5, 6, 7, 9, 10, 13, 14, 23]
-TEST_SUBJECTS = [29, 33, 36]
-UNSEEN_SUBJECTS = [37]
+# TRAIN_SUBJECTS = [1, 5, 6, 7, 9, 10, 13, 14, 23]
+# TEST_SUBJECTS = [29, 33, 36]
+# UNSEEN_SUBJECTS = [37]
+
+UNSEEN_SUBJECTS = [1, 5, 6, 7, 9, 10, 13, 14, 23, 29, 33, 36, 37]
 
 
 def load_dmd_drowsiness_annotations(dataset, subject, annotations_path):

@@ -60,6 +60,20 @@ def find_checkpoints(ckpt_dir, every, first, last):
     return [f for f in files if epoch_of(f) % every == 0]
 
 
+def split_has_values(value):
+    """True if a config split entry holds at least one non-empty value.
+
+    Missing key, None, "", [] and lists of only empty entries all count as empty.
+    """
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, tuple, set)):
+        return any(split_has_values(v) for v in value)
+    return True
+
+
 def build_loader(cfg, split_key):
     ds = make_dataset(cfg["dataset_name"], False, cfg[split_key], **cfg["dataset"])
     loader = make_data_loader(ds, False, None, 1, cfg["loader"]["num_workers"])
@@ -184,17 +198,19 @@ def load_weights(model, ckpt_path, use_ema):
 SPLITS = ("train", "test", "unseen")
 
 
-def present_splits(results):
-    """Splits that have data in at least one epoch (keeps old caches working)."""
-    return [s for s in SPLITS if any(s in r for r in results.values())]
+def present_splits(results, active=None):
+    """Splits that have data in at least one epoch (keeps old caches working),
+    limited to those active in the current config when `active` is given."""
+    return [s for s in SPLITS
+            if (active is None or s in active) and any(s in r for r in results.values())]
 
 
-def make_plots(results, tious, out_dir, classes=None):
+def make_plots(results, tious, out_dir, classes=None, active=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    splits = present_splits(results)
+    splits = present_splits(results, active)
 
     def series(split, getter):
         eps = sorted(int(e) for e in results if split in results[e])
@@ -286,9 +302,9 @@ def make_plots(results, tious, out_dir, classes=None):
     plt.tight_layout(); plt.savefig(os.path.join(out_dir, "cls_accuracy.png"), dpi=150); plt.close()
 
 
-def write_csv(results, tious, path):
+def write_csv(results, tious, path, active=None):
     epochs = sorted(int(e) for e in results)
-    splits = present_splits(results)
+    splits = present_splits(results, active)
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         head = ["epoch"]
@@ -331,6 +347,14 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     res_path = os.path.join(out_dir, "results.json")
 
+    split_keys = {
+        "train": args.train_split_key,
+        "test": args.test_split_key,
+        "unseen": args.unseen_split_key,
+    }
+    # a split is only used if the yaml gives it at least one value
+    active = [n for n, k in split_keys.items() if split_has_values(cfg.get(k))]
+
     cache = {"tious": None, "results": {}}
     if os.path.exists(res_path) and not args.force:
         with open(res_path) as f:
@@ -346,15 +370,10 @@ def main():
         cudnn.deterministic = True
         fix_random_seed(0, include_cuda=True)
 
-        split_keys = {
-            "train": args.train_split_key,
-            "test": args.test_split_key,
-            "unseen": args.unseen_split_key,
-        }
         loaders = {}  # name -> (loader, evaluator)
         for name, key in split_keys.items():
-            if key not in cfg:
-                print(f"WARNING: '{key}' not in config, skipping the {name} split")
+            if not split_has_values(cfg.get(key)):
+                print(f"'{key}' is missing or empty in the config, skipping the {name} split")
                 continue
             ds, loader = build_loader(cfg, key)
             loaders[name] = (loader, build_evaluator(ds))
@@ -392,8 +411,8 @@ def main():
 
     if not cache["results"]:
         raise SystemExit("No results to plot.")
-    write_csv(cache["results"], cache["tious"], os.path.join(out_dir, "results.csv"))
-    make_plots(cache["results"], cache["tious"], out_dir, cache.get("classes"))
+    write_csv(cache["results"], cache["tious"], os.path.join(out_dir, "results.csv"), active)
+    make_plots(cache["results"], cache["tious"], out_dir, cache.get("classes"), active)
     print(f"Done. Outputs in {out_dir}")
 
 
