@@ -38,7 +38,7 @@ else:
     print(f"Unsupported platform: {sys.platform}")
     exit()
 
-FEATURES_PATH = f"{NAS_PATH}/data/driver_monitoring/cropped_features"
+FEATURES_PATH = f"{NAS_PATH}/data/driver_monitoring/features_4_2"
 DATASET_PATH = f"{NAS_PATH}/data/driver_monitoring/raw"
 JSON_PATH = "tridet_plus/data/driving.json"
 FPS = 30
@@ -75,10 +75,10 @@ for i, sequence_features in enumerate(feature_sequences):
     # Initialize the sequence entry in the dataset dictionary
     dataset["database"][sequence_features] = {}
     
-    if asset in TRAIN_ASSETS and i < 700:
+    if asset in TRAIN_ASSETS and i < 950:
         dataset["database"][sequence_features]["subset"] = "Train"
         train_count += 1
-    elif asset in TEST_ASSETS and i < 700:
+    elif asset in TEST_ASSETS and i < 950:
         dataset["database"][sequence_features]["subset"] = "Test"
         test_count += 1
     else:

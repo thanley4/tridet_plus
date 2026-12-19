@@ -2,7 +2,7 @@
 # https://github.com/open-mmlab/mmcv/blob/master/mmcv/ops/nms.py
 import torch
 
-import nms_1d_cpu
+from . import nms_1d_cpu
 
 
 class NMSop(torch.autograd.Function):

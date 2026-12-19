@@ -32,12 +32,12 @@ from libs.utils import fix_random_seed
 # -----------------------------------------------------------------------------
 # Existing checker paths/settings
 # -----------------------------------------------------------------------------
-DATASET_JSON = "C:/phd/tridet_plus/data/driving.json"
-FEATURE_ROOT = "Z:/data/driver_monitoring/features_augmented_cropped"
+DATASET_JSON = "/home/t_hanley/phd/tridet_plus/data/driving.json"
+FEATURE_ROOT = "/nasdata1/t_hanley/data/driver_monitoring/features_augmented_cropped"
 
 # Model / checkpoint settings
-CONFIG = "C:/phd/tridet_plus/configs/driving.yaml"
-CKPT_DIR = "C:/phd/tridet_plus/ckpt/driving_pretrain"
+CONFIG = "/home/t_hanley/phd/tridet_plus/configs/driving.yaml"
+CKPT_DIR = "/home/t_hanley/phd/tridet_plus/ckpt/driving_pretrain_noiseless_100_cropped"
 SPLIT = "unseen"                 # "train", "test", or "unseen"
 USE_EMA = True                 # False uses raw state_dict weights
 SCORE_THRESHOLD = 0.30         # visual prediction confidence threshold

@@ -51,7 +51,6 @@ HEAD_CROP_SCALE = 1.25
 if WINDOW == 4:
     BATCH_SIZE = 512
 
-
 # Choose CUDA device
 cuda_device = None
 for cuda_device in range(torch.cuda.device_count()):

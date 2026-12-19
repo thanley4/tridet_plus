@@ -5,14 +5,17 @@ from glob import glob
 import json
 
 
-DATASET_PATH = "Z:/data/dmd/raw/drowsiness"
-JSON_PATH = "C:/phd/tridet_plus/data/dmd.json"
+
+DATASET_PATH = "/nasdata1/t_hanley/data/dmd/raw/drowsiness"
+JSON_PATH = "/home/t_hanley/phd/tridet_plus/data/dmd.json"
 FPS = 30
 
 # TRAIN_SUBJECTS = [1, 5, 6, 7, 9, 10, 13, 14, 23]
 # TEST_SUBJECTS = [29, 33, 36]
 # UNSEEN_SUBJECTS = [37]
 
+TRAIN_SUBJECTS = []
+TEST_SUBJECTS = []
 UNSEEN_SUBJECTS = [1, 5, 6, 7, 9, 10, 13, 14, 23, 29, 33, 36, 37]
 
 
